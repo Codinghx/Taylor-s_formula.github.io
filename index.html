@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16/dist/katex.min.css">
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16/dist/katex.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --page-bg: #070b1a;
+    --page-panel: #0d1430;
+    --page-grid: #1b2550;
+    --page-cyan: #4fe3ff;
+    --page-amber: #ffc857;
+    --page-red: #ff5d7a;
+    --page-text: #eaf0ff;
+    --page-muted: #7c8ab3;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0; background:var(--page-bg); color:var(--page-text);
+    font-family:'Space Grotesk', -apple-system, sans-serif;
+    display:flex; flex-direction:column; align-items:center; padding:28px 20px 36px;
+    overflow-x:hidden;
+  }
+  h1{
+    font-size:clamp(20px,3vw,28px); font-weight:700; margin:0 0 4px; text-align:center;
+    letter-spacing:0.3px;
+  }
+  .sub{ color:var(--page-muted); font-size:14px; margin-bottom:18px; text-align:center; max-width:640px; }
+  .stage{
+    position:relative; width:min(880px,96vw); background:var(--page-panel);
+    border:1px solid var(--page-grid); border-radius:14px; padding:18px 18px 10px;
+  }
+  canvas{ width:100%; display:block; border-radius:8px; background:radial-gradient(ellipse at 50% 30%, #0b1230 0%, #060a18 100%); }
+  .hud{ display:flex; justify-content:space-between; align-items:center; margin-top:14px; gap:16px; flex-wrap:wrap; }
+  .order-badge{
+    font-family:'JetBrains Mono',monospace; font-size:13px; color:var(--page-amber);
+    background:rgba(255,200,87,0.1); border:1px solid rgba(255,200,87,0.35);
+    border-radius:999px; padding:5px 14px; white-space:nowrap;
+  }
+  .legend{ display:flex; gap:18px; font-size:12px; color:var(--page-muted); flex-wrap:wrap; }
+  .legend span{ display:inline-flex; align-items:center; gap:6px; }
+  .dot{ width:10px; height:10px; border-radius:50%; display:inline-block; }
+  .eq-box{
+    margin-top:14px; min-height:44px; display:flex; align-items:center; justify-content:center;
+    font-size:clamp(14px,2.4vw,19px); color:var(--page-text); flex-wrap:wrap; text-align:center;
+  }
+  .eq-box .katex{ color:var(--page-text); }
+  .term-new{ color:var(--page-amber) !important; }
+  .caption{
+    margin-top:16px; min-height:46px; text-align:center; font-size:15px; color:var(--page-cyan);
+    max-width:620px; line-height:1.5; transition:opacity .25s ease;
+  }
+  .controls{ margin-top:16px; display:flex; gap:10px; }
+  button{
+    font-family:'Space Grotesk',sans-serif; font-size:13px; font-weight:500; color:var(--page-bg);
+    background:var(--page-cyan); border:none; border-radius:8px; padding:8px 16px; cursor:pointer;
+    transition:transform .15s ease, opacity .15s ease;
+  }
+  button:hover{ opacity:.88; transform:translateY(-1px); }
+  button.secondary{ background:transparent; color:var(--page-muted); border:1px solid var(--page-grid); }
+  .foot{ margin-top:18px; font-size:11px; color:var(--page-muted); text-align:center; max-width:640px; }
+  .param-row{
+    margin-top:16px; display:flex; flex-wrap:wrap; gap:18px 28px; align-items:center;
+    justify-content:center; width:100%;
+  }
+  .param{ display:flex; flex-direction:column; gap:6px; min-width:220px; }
+  .param label{ font-size:12px; color:var(--page-muted); display:flex; justify-content:space-between; }
+  .param label span.val{ color:var(--page-amber); font-family:'JetBrains Mono',monospace; }
+  input[type="range"]{
+    -webkit-appearance:none; width:100%; height:6px; border-radius:999px;
+    background:linear-gradient(90deg, var(--page-cyan), var(--page-amber));
+    outline:none; cursor:pointer;
+  }
+  input[type="range"]::-webkit-slider-thumb{
+    -webkit-appearance:none; width:18px; height:18px; border-radius:50%;
+    background:#fff; border:3px solid var(--page-amber); cursor:pointer;
+    box-shadow:0 0 8px rgba(255,200,87,0.6);
+  }
+  input[type="range"]::-moz-range-thumb{
+    width:18px; height:18px; border-radius:50%; background:#fff;
+    border:3px solid var(--page-amber); cursor:pointer; box-shadow:0 0 8px rgba(255,200,87,0.6);
+  }
+  select{
+    font-family:'Space Grotesk',sans-serif; font-size:13px; color:var(--page-text);
+    background:var(--page-bg); border:1px solid var(--page-grid); border-radius:8px;
+    padding:7px 10px; cursor:pointer;
+  }
+</style>
+</head>
+<body>
+
+<h1>泰勒级数的魔法:用多项式"复刻"曲线</h1>
+<div class="sub">观察 sin(x) 如何被在 x=0 处展开的多项式逐阶逼近 — 以及这种魔法为何只在"收敛半径"内有效</div>
+
+<div class="stage">
+  <canvas id="cv" width="1600" height="820"></canvas>
+  <div class="hud">
+    <div class="order-badge" id="orderBadge">阶数 n = 1</div>
+    <div class="legend">
+      <span><i class="dot" style="background:var(--page-cyan)"></i>目标函数 <span id="fnLabel">sin(x)</span></span>
+      <span><i class="dot" style="background:var(--page-amber)"></i>泰勒多项式 Tₙ(x)</span>
+      <span><i class="dot" style="background:var(--page-red)"></i>误差 &gt; 0.4</span>
+    </div>
+  </div>
+  <div class="eq-box" id="eqBox"></div>
+  <div class="caption" id="caption">第 1 项:在原点,我们先用一条直线 y = x 贴住曲线的切线方向…</div>
+  <div class="controls">
+    <button id="playBtn">⏸ 暂停</button>
+    <button class="secondary" id="replayBtn">↺ 重新播放</button>
+    <button class="secondary" id="musicBtn">🔈 开启音乐</button>
+  </div>
+  <div class="param-row">
+    <div class="param">
+      <label for="orderSlider">手动拖动阶数 <span class="val" id="orderSliderVal">n = 1</span></label>
+      <input type="range" id="orderSlider" min="1" max="12" step="1" value="1">
+    </div>
+    <div class="param">
+      <label for="fnSelect">选择被逼近的函数</label>
+      <select id="fnSelect">
+        <option value="sin">sin(x)</option>
+        <option value="cos">cos(x)</option>
+        <option value="exp">eˣ(局部窗口)</option>
+      </select>
+    </div>
+  </div>
+</div>
+
+<div class="foot">这是"动效科普短片"的第一轮可视化原型 — 后续将补充旁白脚本、分镜与字幕,并导出为 1080p 视频。</div>
+
+<script>
+(function(){
+  const FUNCS = {
+    sin: { fn: Math.sin, label: 'sin(x)', terms: [{"power":1,"coeff":1},{"power":3,"coeff":-0.16666666666666666},{"power":5,"coeff":0.008333333333333333},{"power":7,"coeff":-0.0001984126984126984},{"power":9,"coeff":0.0000027557319223985893},{"power":11,"coeff":-2.505210838544172e-8},{"power":13,"coeff":1.6059043836821613e-10},{"power":15,"coeff":-7.647163731819816e-13},{"power":17,"coeff":2.8114572543455206e-15},{"power":19,"coeff":-8.22063524662433e-18},{"power":21,"coeff":1.9572941063391263e-20},{"power":23,"coeff":-3.8681701706306835e-23}] },
+    cos: { fn: Math.cos, label: 'cos(x)', terms: [{"power":0,"coeff":1},{"power":2,"coeff":-0.5},{"power":4,"coeff":0.041666666666666664},{"power":6,"coeff":-0.001388888888888889},{"power":8,"coeff":0.0000248015873015873},{"power":10,"coeff":-2.755731922398589e-7},{"power":12,"coeff":2.08767569878681e-9},{"power":14,"coeff":-1.1470745597729725e-11},{"power":16,"coeff":4.779477332387385e-14},{"power":18,"coeff":-1.5619206968586225e-16},{"power":20,"coeff":4.110317623312165e-19},{"power":22,"coeff":-8.896791392450574e-22}] },
+    exp: { fn: Math.exp, label: 'eˣ', terms: [{"power":0,"coeff":1},{"power":1,"coeff":1},{"power":2,"coeff":0.5},{"power":3,"coeff":0.16666666666666666},{"power":4,"coeff":0.041666666666666664},{"power":5,"coeff":0.008333333333333333},{"power":6,"coeff":0.001388888888888889},{"power":7,"coeff":0.0001984126984126984},{"power":8,"coeff":0.0000248015873015873},{"power":9,"coeff":0.0000027557319223985893},{"power":10,"coeff":2.755731922398589e-7},{"power":11,"coeff":2.505210838544172e-8}] }
+  };
+  let fnKey = 'sin';
+  let terms = FUNCS[fnKey].terms;
+  const captions = [
+    "第 1 项:在原点,我们先用一条直线 y = x 贴住曲线在 0 点的切线方向…",
+    "加入第 3 项(x³ 项):多项式开始弯曲,贴合范围悄悄扩大了一点。",
+    "第 5 项加入后,曲线在中心区域已经几乎与 sin(x) 重合——这就是泰勒展开的威力。",
+    "继续增加阶数,贴合区间不断向外扩张,像波纹一样扩散开。",
+    "阶数越高,中心附近的拟合越精确,误差被压缩得越来越薄。",
+    "但注意边缘:多项式终究是多项式,离原点越远,它就越想\u201c扬长而去\u201d。",
+    "即便加到很高的阶数,曲线在远处依然会猛烈偏离——这是幂级数\u201c收敛半径\u201d的真实体现。",
+    "对 sin(x) 而言,收敛半径是无穷——只要阶数够高,全体实数轴都能被驯服。",
+    "这正是泰勒级数的本质:一个点的无穷阶导数信息,竟编码了整条曲线的形状。"
+  ];
+  const canvas = document.getElementById('cv');
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+  const xMin = -3*Math.PI, xMax = 3*Math.PI;
+  const yMin = -2.6, yMax = 2.6;
+  function toPx(x,y){
+    return [ (x-xMin)/(xMax-xMin)*W, H - (y-yMin)/(yMax-yMin)*H ];
+  }
+  function taylorAt(x, n){ // n = number of whole terms used (integer)
+    let s = 0;
+    for(let i=0;i<n;i++){ s += terms[i].coeff * Math.pow(x, terms[i].power); }
+    return s;
+  }
+  function easeInOutCubic(t){ return t<0.5 ? 4*t*t*t : 1-Math.pow(-2*t+2,3)/2; }
+  // level is a continuous float: floor(level) whole terms at full weight,
+  // plus the next term blended in by its fractional part (eased) -- this is
+  // what makes the polynomial visibly "grow" a new lobe instead of snapping.
+  function taylorAtLevel(x, level){
+    const whole = Math.floor(level);
+    const frac = level - whole;
+    let s = 0;
+    for(let i=0;i<whole && i<terms.length;i++){ s += terms[i].coeff * Math.pow(x, terms[i].power); }
+    if(frac > 0 && whole < terms.length){
+      s += terms[whole].coeff * Math.pow(x, terms[whole].power) * easeInOutCubic(frac);
+    }
+    return s;
+  }
+  function drawGrid(){
+    ctx.strokeStyle = 'rgba(70,90,160,0.25)';
+    ctx.lineWidth = 1;
+    for(let k=-3;k<=3;k++){
+      const [px] = toPx(k*Math.PI, 0);
+      ctx.beginPath(); ctx.moveTo(px,0); ctx.lineTo(px,H); ctx.stroke();
+    }
+    for(let yv=-2;yv<=2;yv++){
+      const [,py] = toPx(0,yv);
+      ctx.beginPath(); ctx.moveTo(0,py); ctx.lineTo(W,py); ctx.stroke();
+    }
+    // axes
+    ctx.strokeStyle = 'rgba(124,138,179,0.55)';
+    ctx.lineWidth = 2;
+    const [,py0] = toPx(0,0);
+    ctx.beginPath(); ctx.moveTo(0,py0); ctx.lineTo(W,py0); ctx.stroke();
+    const [px0] = toPx(0,0);
+    ctx.beginPath(); ctx.moveTo(px0,0); ctx.lineTo(px0,H); ctx.stroke();
+    ctx.fillStyle = 'rgba(124,138,179,0.8)';
+    ctx.font = '20px JetBrains Mono, monospace';
+    for(let k=-3;k<=3;k++){
+      if(k===0) continue;
+      const [px] = toPx(k*Math.PI, 0);
+      ctx.fillText(k+'π', px-14, py0+28);
+    }
+  }
+  function drawCurve(fn, color, glow, clipAbs){
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 4;
+    ctx.shadowColor = color; ctx.shadowBlur = glow;
+    ctx.beginPath();
+    let started=false;
+    const N = 900;
+    for(let i=0;i<=N;i++){
+      const x = xMin + (xMax-xMin)*i/N;
+      const y = fn(x);
+      if(clipAbs && Math.abs(y) > clipAbs){ started=false; continue; }
+      const [px,py] = toPx(x,y);
+      if(!started){ ctx.moveTo(px,py); started=true; } else { ctx.lineTo(px,py); }
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+  function drawErrorBand(level){
+    ctx.save();
+    ctx.fillStyle = 'rgba(255,93,122,0.18)';
+    const N = 900;
+    for(let i=0;i<N;i++){
+      const x = xMin + (xMax-xMin)*i/N;
+      const y1 = FUNCS[fnKey].fn(x), y2 = taylorAtLevel(x,level);
+      if(Math.abs(y2) > 3) continue;
+      if(Math.abs(y1-y2) > 0.4){
+        const [px,py1] = toPx(x, Math.max(-2.6,Math.min(2.6,y1)));
+        ctx.fillRect(px, 0, (W/N)+1, H);
+      }
+    }
+    ctx.restore();
+  }
+
+  function drawTracer(level){
+    // a glowing dot that rides the breakdown point -- the furthest x (near the
+    // axis range) where polynomial still tracks sin(x) within tolerance.
+    const N = 400;
+    let bestX = null;
+    for(let i=N;i>=0;i--){
+      const x = xMax * i/N;
+      const y2 = taylorAtLevel(x, level);
+      if(Math.abs(y2) > 3) continue;
+      if(Math.abs(FUNCS[fnKey].fn(x) - y2) < 0.15){ bestX = x; break; }
+    }
+    if(bestX === null) return;
+    const y = taylorAtLevel(bestX, level);
+    const [px,py] = toPx(bestX, y);
+    ctx.save();
+    ctx.fillStyle = '#ffffff';
+    ctx.shadowColor = '#ffc857'; ctx.shadowBlur = 20;
+    ctx.beginPath(); ctx.arc(px,py,5,0,Math.PI*2); ctx.fill();
+    ctx.restore();
+  }
+
+  // ---------------------------------------------------------------
+  // Generative soundtrack (Web Audio API) -- no audio file needed.
+  // Redesigned for a calmer, "3Blue1Brown"-style feel: a single warm,
+  // quiet piano-like tone marks every new term (short attack, clean
+  // decay, almost no tail), sitting over one very soft sustained pad.
+  // Nothing competes for attention -- the sound should feel like the
+  // moment you quietly understand something, not a sound effect.
+  // ---------------------------------------------------------------
+  let audioCtx = null, masterGain, padFilter, audioOn = false, pulseGain = null, chimeDest = null;
+  // a narrow, major-leaning set of intervals -- calm, consonant steps
+  // rather than a wide climbing scale, so repetition stays restful
+  const PENTA = [0, 4, 7, 12, 16, 19];
+  function noteHz(semi, base){ return base * Math.pow(2, semi/12); }
+
+  function initAudio(){
+    if(audioCtx) return;
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    masterGain = audioCtx.createGain(); masterGain.gain.value = 0.0;
+    const comp = audioCtx.createDynamicsCompressor();
+    masterGain.connect(comp); comp.connect(audioCtx.destination);
+
+    // short, quiet reverb-like tail -- just enough to feel like a room,
+    // decays fast so notes never blur into each other
+    const delay = audioCtx.createDelay(); delay.delayTime.value = 0.24;
+    const fb = audioCtx.createGain(); fb.gain.value = 0.12;
+    const delayFilter = audioCtx.createBiquadFilter(); delayFilter.type = 'lowpass'; delayFilter.frequency.value = 1400;
+    delay.connect(delayFilter); delayFilter.connect(fb); fb.connect(delay);
+    delay.connect(masterGain);
+    chimeDest = delay;
+
+    // one very soft, slow-breathing pad -- a single sine, low in the mix,
+    // just enough to keep silence from feeling empty
+    padFilter = audioCtx.createBiquadFilter();
+    padFilter.type = 'lowpass'; padFilter.frequency.value = 900; padFilter.Q.value = 0.3;
+    padFilter.connect(masterGain);
+    const pad = audioCtx.createOscillator(); pad.type = 'sine'; pad.frequency.value = 110;
+    const padGain = audioCtx.createGain(); padGain.gain.value = 0.045;
+    const lfo = audioCtx.createOscillator(); lfo.type = 'sine'; lfo.frequency.value = 0.05;
+    const lfoGain = audioCtx.createGain(); lfoGain.gain.value = 1.2;
+    lfo.connect(lfoGain); lfoGain.connect(pad.detune);
+    pad.connect(padGain); padGain.connect(padFilter);
+    pad.start(); lfo.start();
+
+    pulseGain = audioCtx.createGain(); pulseGain.gain.value = 0.0; // kept quiet, used only as a faint footstep
+    const pulseOsc = audioCtx.createOscillator(); pulseOsc.type = 'sine'; pulseOsc.frequency.value = 60;
+    pulseOsc.connect(pulseGain); pulseGain.connect(masterGain);
+    pulseOsc.start();
+  }
+
+  function playPulse(){
+    if(!audioOn || !audioCtx) return;
+    const t0 = audioCtx.currentTime;
+    pulseGain.gain.cancelScheduledValues(t0);
+    pulseGain.gain.setValueAtTime(0.03, t0);
+    pulseGain.gain.exponentialRampToValueAtTime(0.0005, t0+0.3);
+  }
+
+  function playChime(n){
+    if(!audioOn || !audioCtx) return;
+    const semi = PENTA[(n-1) % PENTA.length] + Math.floor((n-1)/PENTA.length)*12;
+    const freq = noteHz(semi, 330); // a single clean, mid-register tone -- piano-like, not a scale run
+    const t0 = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator(); osc.type = 'sine'; osc.frequency.value = freq;
+    const g = audioCtx.createGain(); g.gain.value = 0;
+    osc.connect(g); g.connect(masterGain); g.connect(chimeDest);
+    // soft attack, clean exponential decay, short tail -- no lingering ring
+    g.gain.linearRampToValueAtTime(0.11, t0+0.015);
+    g.gain.exponentialRampToValueAtTime(0.0006, t0+0.55);
+    osc.start(t0); osc.stop(t0+0.6);
+  }
+
+  function updateAudio(transitionT){
+    if(!audioOn || !audioCtx) return;
+    const t = audioCtx.currentTime;
+    // the pad brightens only slightly during a transition, then settles back at lock-in
+    const base = 900;
+    const open = transitionT===null ? 0 : transitionT * 260;
+    padFilter.frequency.setTargetAtTime(base + open, t, 0.15);
+  }
+
+  function setAudioOn(on){
+    audioOn = on;
+    const musicBtn = document.getElementById('musicBtn');
+    if(on){
+      initAudio();
+      if(audioCtx.state === 'suspended') audioCtx.resume();
+      masterGain.gain.setTargetAtTime(0.85, audioCtx.currentTime, 0.8);
+      musicBtn.textContent = '🔊 关闭音乐';
+    } else {
+      if(audioCtx) masterGain.gain.setTargetAtTime(0.0, audioCtx.currentTime, 0.5);
+      musicBtn.textContent = '🔈 开启音乐';
+    }
+  }
+
+  let frame = 0, orderIdx = 0, playing = true, pulse=0, level = 1;
+  const orders = [1,2,3,4,5,6,7,8,9,10,11,12]; // number of terms used
+  function render(){
+    ctx.clearRect(0,0,W,H);
+    drawGrid();
+    drawErrorBand(level);
+    drawCurve(FUNCS[fnKey].fn, '#4fe3ff', 14, null);
+    const glow = 16 + (Math.sin(pulse)*0.5+0.5)*10;
+    drawCurve((x)=>taylorAtLevel(x,level), '#ffc857', glow, 3.2);
+    drawTracer(level);
+  }
+
+  function buildEquation(n){
+    let parts = [];
+    const pw0 = (p)=> p===0 ? '1' : (p===1 ? 'x' : `x^{${p}}`);
+    for(let i=0;i<n;i++){
+      const t = terms[i];
+      const sign = (i===0) ? (t.coeff < 0 ? '-' : '') : (t.coeff < 0 ? '-' : '+');
+      const cls = (i===n-1) ? '\\color{#ffc857}' : '';
+      const factPart = t.power <= 1 ? '' : `/${t.power}!`;
+      const term = t.power === 0 ? '1' : (factPart ? `\\frac{${pw0(t.power)}}{${t.power}!}` : pw0(t.power));
+      parts.push(`${cls}${sign}${term}`);
+    }
+    const expr = `${FUNCS[fnKey].label} \\approx ` + parts.join(' ');
+    try{
+      katex.render(`${expr}`, document.getElementById('eqBox'), {throwOnError:false, displayMode:false});
+    }catch(e){}
+  }
+
+  const orderBadge = document.getElementById('orderBadge');
+  const captionEl = document.getElementById('caption');
+  const orderSlider = document.getElementById('orderSlider');
+  const orderSliderVal = document.getElementById('orderSliderVal');
+  const fnSelect = document.getElementById('fnSelect');
+  function degreeLabel(n){ return terms[Math.max(0,n-1)].power; }
+  function setCaptionIndex(n){
+    let idx;
+    if(n<=1) idx=0; else if(n<=2) idx=1; else if(n<=3) idx=2; else if(n<=5) idx=3;
+    else if(n<=7) idx=4; else if(n<=9) idx=5; else if(n<=11) idx=6; else idx = n%2===0?7:8;
+    captionEl.style.opacity = 0;
+    setTimeout(()=>{ captionEl.textContent = captions[idx]; captionEl.style.opacity = 1; }, 220);
+  }
+  function popBadge(){
+    orderBadge.style.transition = 'none';
+    orderBadge.style.transform = 'scale(1.18)';
+    orderBadge.style.borderColor = 'rgba(255,200,87,0.9)';
+    requestAnimationFrame(()=>{
+      orderBadge.style.transition = 'transform 0.35s cubic-bezier(.34,1.56,.64,1), border-color 0.35s ease';
+      orderBadge.style.transform = 'scale(1)';
+      orderBadge.style.borderColor = 'rgba(255,200,87,0.35)';
+    });
+  }
+
+  const HOLD_FRAMES = 46;   // frames the approximation sits still at an integer order
+  const TRANS_FRAMES = 42;  // frames spent smoothly growing the next term in
+  const CYCLE = HOLD_FRAMES + TRANS_FRAMES;
+  let cycleFrame = 0;
+  function loop(){
+    frame++; pulse += 0.045;
+    if(playing){
+      cycleFrame++;
+      if(cycleFrame === 1) playPulse();
+      if(cycleFrame <= HOLD_FRAMES){
+        level = orders[orderIdx];
+        updateAudio(null);
+      } else {
+        const t = (cycleFrame - HOLD_FRAMES) / TRANS_FRAMES; // 0..1
+        const nextIdx = (orderIdx+1) % orders.length;
+        level = orders[orderIdx] + Math.min(1,t) * (nextIdx===0 ? 0 : (orders[nextIdx]-orders[orderIdx]));
+        updateAudio(Math.min(1,t));
+        if(cycleFrame >= CYCLE){
+          cycleFrame = 0;
+          orderIdx = nextIdx;
+          level = orders[orderIdx];
+          const n = orders[orderIdx];
+          orderBadge.textContent = '阶数 n = ' + degreeLabel(n);
+          popBadge();
+          playChime(n);
+          orderSlider.value = n; orderSliderVal.textContent = 'n = ' + degreeLabel(n);
+          buildEquation(n);
+          setCaptionIndex(n);
+        }
+      }
+    }
+    render();
+    requestAnimationFrame(loop);
+  }
+  buildEquation(orders[0]);
+  setCaptionIndex(orders[0]);
+  level = orders[0];
+  render();
+  requestAnimationFrame(loop);
+
+  const playBtn = document.getElementById('playBtn');
+  playBtn.addEventListener('click', ()=>{
+    playing = !playing;
+    playBtn.textContent = playing ? '⏸ 暂停' : '▶ 播放';
+  });
+  document.getElementById('replayBtn').addEventListener('click', ()=>{
+    orderIdx = 0; cycleFrame = 0; level = orders[0];
+    const n = orders[0];
+    orderBadge.textContent = '阶数 n = ' + degreeLabel(n);
+    popBadge();
+    orderSlider.value = n; orderSliderVal.textContent = 'n = ' + degreeLabel(n);
+    buildEquation(n);
+    setCaptionIndex(n);
+  });
+
+  document.getElementById('musicBtn').addEventListener('click', ()=>{
+    setAudioOn(!audioOn);
+  });
+
+  // --- Manual controls: second & third adjustable parameters ---
+  orderSlider.addEventListener('input', ()=>{
+    playing = false; playBtn.textContent = '▶ 播放';
+    const n = parseInt(orderSlider.value, 10);
+    orderIdx = orders.indexOf(n); cycleFrame = 0; level = n;
+    orderSliderVal.textContent = 'n = ' + degreeLabel(n);
+    orderBadge.textContent = '阶数 n = ' + degreeLabel(n);
+    playChime(n);
+    buildEquation(n);
+    setCaptionIndex(n);
+  });
+  fnSelect.addEventListener('change', ()=>{
+    fnKey = fnSelect.value;
+    terms = FUNCS[fnKey].terms;
+    document.getElementById('fnLabel').textContent = FUNCS[fnKey].label;
+    const n = orders[orderIdx];
+    orderSliderVal.textContent = 'n = ' + degreeLabel(n);
+    orderBadge.textContent = '阶数 n = ' + degreeLabel(n);
+    buildEquation(n);
+    setCaptionIndex(Math.min(n,9));
+  });
+})();
+</script>
+</body>
+</html>
